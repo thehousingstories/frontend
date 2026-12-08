@@ -1,80 +1,69 @@
-
 import { useEffect } from 'react';
 
-const SITE_URL = (
-  import.meta.env.VITE_SITE_URL || window.location.origin
-).replace(/\/$/, '');
+const SITE_URL = (import.meta.env.VITE_SITE_URL || 'https://thehousingstories.in').replace(/\/$/, '');
+const DEFAULT_DESCRIPTION = 'Explore flats, apartments and houses for rent or sale in Bengaluru. Find homes by locality, budget, BHK and amenities with The Housing Stories.';
+
+function absoluteUrl(value) {
+  if (!value) return '';
+  try { return new URL(value, `${SITE_URL}/`).href; } catch { return ''; }
+}
+
+function upsertMeta(selector, attributes, content) {
+  let node = document.head.querySelector(selector);
+  if (!content) {
+    if (node) node.remove();
+    return;
+  }
+  if (!node) {
+    node = document.createElement('meta');
+    Object.entries(attributes).forEach(([key, value]) => node.setAttribute(key, value));
+    document.head.appendChild(node);
+  }
+  node.setAttribute('content', String(content));
+}
 
 export default function SEO({
   title,
-  description,
+  description = DEFAULT_DESCRIPTION,
   path = '/',
   image,
+  type = 'website',
   structuredData,
   noindex = false,
 }) {
   useEffect(() => {
-    const fullTitle = title
-      ? `${title} | The Housing Stories`
-      : 'Flats for Rent in Bangalore | The Housing Stories';
-
-    const metaDescription = description ||
-      'Discover rental properties, flats and houses in Bengaluru. Compare rent, amenities and locations with The Housing Stories.';
+    const cleanPath = path.startsWith('/') ? path : `/${path}`;
+    const canonicalUrl = absoluteUrl(cleanPath);
+    const fullTitle = title ? `${title} | The Housing Stories` : 'Flats for Rent and Sale in Bengaluru | The Housing Stories';
+    const shareImage = absoluteUrl(image);
 
     document.title = fullTitle;
+    upsertMeta('meta[name="description"]', { name: 'description' }, description || DEFAULT_DESCRIPTION);
+    upsertMeta('meta[name="robots"]', { name: 'robots' }, noindex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large');
+    upsertMeta('meta[property="og:type"]', { property: 'og:type' }, type);
+    upsertMeta('meta[property="og:title"]', { property: 'og:title' }, fullTitle);
+    upsertMeta('meta[property="og:description"]', { property: 'og:description' }, description || DEFAULT_DESCRIPTION);
+    upsertMeta('meta[property="og:url"]', { property: 'og:url' }, canonicalUrl);
+    upsertMeta('meta[property="og:site_name"]', { property: 'og:site_name' }, 'The Housing Stories');
+    upsertMeta('meta[property="og:image"]', { property: 'og:image' }, shareImage);
+    upsertMeta('meta[name="twitter:card"]', { name: 'twitter:card' }, shareImage ? 'summary_large_image' : 'summary');
+    upsertMeta('meta[name="twitter:title"]', { name: 'twitter:title' }, fullTitle);
+    upsertMeta('meta[name="twitter:description"]', { name: 'twitter:description' }, description || DEFAULT_DESCRIPTION);
+    upsertMeta('meta[name="twitter:image"]', { name: 'twitter:image' }, shareImage);
 
-    const setMeta = (attribute, key, content) => {
-      let element = document.head.querySelector(
-        `meta[${attribute}="${key}"]`
-      );
+    let canonical = document.head.querySelector('link[rel="canonical"]');
+    if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.appendChild(canonical); }
+    canonical.href = canonicalUrl;
 
-      if (!element) {
-        element = document.createElement('meta');
-        element.setAttribute(attribute, key);
-        document.head.appendChild(element);
-      }
-
-      element.setAttribute('content', content);
-    };
-
-    setMeta('name', 'description', metaDescription);
-    setMeta('name', 'robots', noindex
-      ? 'noindex, nofollow'
-      : 'index, follow');
-
-    setMeta('property', 'og:title', fullTitle);
-    setMeta('property', 'og:description', metaDescription);
-    setMeta('property', 'og:type', 'website');
-    setMeta('property', 'og:url', `${SITE_URL}${path}`);
-
-    if (image) {
-      setMeta('property', 'og:image', image);
-    }
-
-    let canonical = document.head.querySelector(
-      'link[rel="canonical"]'
-    );
-
-    if (!canonical) {
-      canonical = document.createElement('link');
-      canonical.rel = 'canonical';
-      document.head.appendChild(canonical);
-    }
-
-    canonical.href = `${SITE_URL}${path}`;
-
-    let schema = document.getElementById('page-structured-data');
-
-    if (schema) schema.remove();
-
+    document.getElementById('page-structured-data')?.remove();
     if (structuredData) {
-      schema = document.createElement('script');
-      schema.id = 'page-structured-data';
-      schema.type = 'application/ld+json';
-      schema.textContent = JSON.stringify(structuredData);
-      document.head.appendChild(schema);
+      const script = document.createElement('script');
+      script.id = 'page-structured-data';
+      script.type = 'application/ld+json';
+      script.textContent = JSON.stringify(structuredData);
+      document.head.appendChild(script);
     }
-  }, [title, description, path, image, structuredData, noindex]);
+  }, [title, description, path, image, type, structuredData, noindex]);
 
   return null;
 }
