@@ -48,7 +48,7 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/properties" element={<Properties />} />
         <Route path="/account" element={<Account />} />
-        <Route path="/charge" element={<QuickPay />} />
+        <Route path="/visit" element={<QuickPay />} />
         <Route path="/receipt/:token" element={<Receipt />} />
         <Route path="/privacy" element={<Privacy />} />
         <Route path="/terms" element={<Terms />} />
