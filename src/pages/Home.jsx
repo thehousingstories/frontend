@@ -74,14 +74,6 @@ export default function Home() {
       return;
     }
 
-    // Open immediately to avoid popup blockers.
-    const checkoutWindow = window.open("about:blank", "_blank");
-
-    if (!checkoutWindow) {
-      toast("Please allow pop-ups and try again.", "error");
-      return;
-    }
-
     setBuying(true);
 
     try {
@@ -92,7 +84,6 @@ export default function Home() {
 
       await openCheckout({
         order,
-        checkoutWindow,
         verifyPath: "/bookings/verify-payment",
         as: "customer",
 
@@ -113,8 +104,6 @@ export default function Home() {
         },
       });
     } catch (ex) {
-      if (!checkoutWindow.closed) checkoutWindow.close();
-
       toast(ex.message, "error");
       setBuying(false);
     }

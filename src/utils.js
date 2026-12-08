@@ -4,16 +4,24 @@ export const money = (n) =>
 export const PROPERTY_TYPES = ['Apartment', 'Villa', 'Independent House', 'PG/Co-living', 'Studio', 'Commercial'];
 export const BROKERAGE_PERCENT = 60; // brokerage shown on the landing page
 
-// export function loadRazorpay() {
-//   return new Promise((resolve, reject) => {
-//     if (window.Razorpay) return resolve(window.Razorpay);
-//     const s = document.createElement('script');
-//     s.src = 'https://checkout.razorpay.com/v1/checkout.js';
-//     s.onload = () => resolve(window.Razorpay);
-//     s.onerror = () => reject(new Error('Could not load the payment window. Check your connection.'));
-//     document.body.appendChild(s);
-//   });
-// }
+export function loadRazorpay() {
+  return new Promise((resolve, reject) => {
+    if (window.Razorpay) return resolve(window.Razorpay);
+    const existing = document.querySelector('script[data-razorpay-checkout]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(window.Razorpay), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Could not load Razorpay Checkout.')), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.dataset.razorpayCheckout = 'true';
+    script.onload = () => window.Razorpay ? resolve(window.Razorpay) : reject(new Error('Razorpay Checkout did not load.'));
+    script.onerror = () => reject(new Error('Could not load Razorpay Checkout. Check your connection.'));
+    document.body.appendChild(script);
+  });
+}
 
 const SAVED_KEY = 'ths_saved';
 export const getSaved = () => { try { return JSON.parse(localStorage.getItem(SAVED_KEY) || '[]'); } catch { return []; } };

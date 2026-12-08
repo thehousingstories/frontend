@@ -44,13 +44,6 @@ export default function QuickPay() {
 
   setErr('');
 
-  const checkoutWindow = window.open('about:blank', '_blank');
-
-  if (!checkoutWindow) {
-    setErr('Please allow pop-ups for this website and try again.');
-    return;
-  }
-
   setBusy(true);
 
   try {
@@ -61,7 +54,6 @@ export default function QuickPay() {
 
     await openCheckout({
       order,
-      checkoutWindow,
       verifyPath: '/quick/verify',
 
       onDismiss: () => {
@@ -102,8 +94,6 @@ export default function QuickPay() {
       },
     });
   } catch (ex) {
-    if (!checkoutWindow.closed) checkoutWindow.close();
-
     setErr(ex.message);
     setBusy(false);
   }
@@ -146,7 +136,7 @@ export default function QuickPay() {
                 <button className="button button-accent full" disabled={busy}>
                   {busy ? <><Loader2 size={17} className="spin" /> Please wait…</> : <>Pay {money(cfg.quickFee)} <ArrowRight size={17} /></>}
                 </button>
-                <small className="secure-note"><ShieldCheck size={14} /> Secure UPI payment via FamGateway</small>
+                <small className="secure-note"><ShieldCheck size={14} /> Secure payment via Razorpay</small>
                 {/* <PayNotice /> */}
               </form>
             </>

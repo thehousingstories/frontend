@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, BadgeCheck, Bath, BedDouble, CalendarDays, CheckCircle2, LogIn, Loader2, MapPin, MessageCircle, Phone, ShieldCheck, Sofa, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BadgeCheck, Bath, BedDouble, CalendarDays, CheckCircle2, Loader2, MapPin, MessageCircle, Phone, ShieldCheck, Sofa, X } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth.jsx';
 import { Footer, Header } from '../components/Layout';
@@ -19,7 +19,7 @@ const isoDay = (offset = 0) => { const d = new Date(); d.setMinutes(d.getMinutes
 export default function PropertyDetails() {
   const { id } = useParams();
   const toast = useToast();
-  const { customer, openAuth } = useAuth();
+  const { customer } = useAuth();
   const [p, setP] = useState(null);
   const [state, setState] = useState('loading'); // loading | ready | missing
   const [active, setActive] = useState(0);
@@ -31,6 +31,7 @@ export default function PropertyDetails() {
   const [myBookings, setMyBookings] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ preferredDate: '', preferredTime: '', note: '' });
+  const [guest, setGuest] = useState({ name: '', phone: '' });
 
   const hasPass = !!customer?.schedulingPaid;
   const { fee, singleFee } = cfg;
@@ -52,18 +53,23 @@ export default function PropertyDetails() {
     && ['Requested', 'Confirmed'].includes(b.bookingStatus) && new Date(b.preferredDate) >= todayUTC());
 
  const payload = () => JSON.stringify({
-  propertyId: p?._id || id,
-  preferredDate: form.preferredDate,
-  preferredTime: form.preferredTime,
-  note: form.note,
-});
+    propertyId: p?._id || id,
+    preferredDate: form.preferredDate,
+    preferredTime: form.preferredTime,
+    note: form.note,
+    ...(!customer ? { name: guest.name, phone: guest.phone } : {}),
+  });
   const needSlot = () => {
     if (!form.preferredDate || !form.preferredTime) { setErr('Please choose a date and a time for your visit.'); return true; }
     if (form.preferredTime < '08:00' || form.preferredTime > '21:00') { setErr('Visits are available between 8:00 AM and 9:00 PM.'); return true; }
     return false;
   };
-  const waUrl = (b) => (cfg.whatsapp && p && customer
-    ? whatsappLink(cfg.whatsapp, buildWhatsAppMessage({ property: p, customer, date: b.preferredDate, time: b.preferredTime, bookingId: b._id, note: b.note, plan: planLabel(b) })) : '');
+  const waUrl = (b) => {
+    const contact = customer || { name: b?.customerName || guest.name, phone: b?.customerPhone || guest.phone, email: b?.customerEmail || '' };
+    return cfg.whatsapp && p && contact.name && contact.phone
+      ? whatsappLink(cfg.whatsapp, buildWhatsAppMessage({ property: p, customer: contact, date: b.preferredDate, time: b.preferredTime, bookingId: b._id, note: b.note, plan: planLabel(b) }))
+      : '';
+  };
   const finish = (booking) => { setDone({ booking }); setShowForm(false); setRefresh((r) => r + 1); };
 
   // No pass: pay the single-visit fee for this property
@@ -72,12 +78,9 @@ async function payAndSchedule(e) {
   setErr('');
 
   if (needSlot()) return;
-
-  const checkoutWindow = window.open('about:blank', '_blank');
-
-  if (!checkoutWindow) {
-    setErr('Please allow pop-ups for this website and try again.');
-    return;
+  if (!customer) {
+    if (guest.name.trim().length < 2) { setErr('Please enter your name.'); return; }
+    if (!/^\\+?[0-9\\s()-]{10,16}$/.test(guest.phone.trim())) { setErr('Please enter a valid mobile number.'); return; }
   }
 
   setBusy(true);
@@ -90,7 +93,6 @@ async function payAndSchedule(e) {
     });
 
     if (!res.requiresPayment) {
-      checkoutWindow.close();
       finish(res.booking);
       setBusy(false);
       return;
@@ -98,9 +100,9 @@ async function payAndSchedule(e) {
 
     await openCheckout({
       order: res,
-      checkoutWindow,
       verifyPath: '/bookings/verify-payment',
       as: 'customer',
+      customer: customer || guest,
 
       onDismiss: () => {
         setBusy(false);
@@ -124,8 +126,6 @@ async function payAndSchedule(e) {
       },
     });
   } catch (ex) {
-    if (!checkoutWindow.closed) checkoutWindow.close();
-
     setErr(ex.message);
     toast(ex.message, 'error');
     setBusy(false);
@@ -223,13 +223,7 @@ async function payAndSchedule(e) {
 
             {!available ? (
               <div className="unavailable">This property is currently <b>{p.status.toLowerCase()}</b>. Browse other available homes.</div>
-            ) : !customer ? (
-              <div className="login-gate">
-                <p>Log in or sign up with your email to book a visit. You can pay {money(singleFee)} per visit, or get the unlimited pass for {money(fee)}.</p>
-                <button className="button button-accent full" onClick={() => openAuth({ mode: 'signup' })}><LogIn size={17} /> Sign up to book a visit</button>
-                <button className="button button-outline full" onClick={() => openAuth({ mode: 'login' })}>I already have an account</button>
-              </div>
-            ) : myVisit && !showForm ? (
+            ) : customer && myVisit && !showForm ? (
               <div className="my-visit">
                 <div className="my-visit-head"><CheckCircle2 size={20} /> <b>Your visit is booked</b></div>
                 <p><CalendarDays size={15} /> {fmtDate(myVisit.preferredDate)} at <b>{myVisit.preferredTime}</b></p>
@@ -239,7 +233,15 @@ async function payAndSchedule(e) {
               </div>
             ) : (
               <form onSubmit={payAndSchedule} className="booking-form">
-                <p className="booking-as">Booking as <b>{customer.name}</b> · {customer.phone} <Link to="/account">Edit</Link></p>
+                {customer ? (
+                  <p className="booking-as">Booking as <b>{customer.name}</b> · {customer.phone} <Link to="/account">Edit</Link></p>
+                ) : (
+                  <>
+                    <p className="booking-as">Schedule a visit without creating an account.</p>
+                    <label>Your name<input required autoComplete="name" value={guest.name} onChange={(e) => setGuest({ ...guest, name: e.target.value })} placeholder="Full name" /></label>
+                    <label>Mobile number<input required type="tel" inputMode="tel" autoComplete="tel" value={guest.phone} onChange={(e) => setGuest({ ...guest, phone: e.target.value })} placeholder="+91 98765 43210" /></label>
+                  </>
+                )}
                 {picker}
                 {err && <p className="form-error" role="alert">{err}</p>}
                 {hasPass ? (
@@ -254,9 +256,9 @@ async function payAndSchedule(e) {
                     <button className="button button-accent full" type="submit" disabled={busy}>
                       {busy ? <><Loader2 size={17} className="spin" /> Please wait…</> : <>Pay {money(singleFee)} & book this visit <ArrowRight size={17} /></>}
                     </button>
-                    <small className="secure-note"><ShieldCheck size={14} /> Secure UPI payment via FamGateway.</small>
+                    <small className="secure-note"><ShieldCheck size={14} /> Secure payment via Razorpay.</small>
                     <PayNotice />
-                    <div className="upsell">Visiting several homes? <Link to="/#how">Get the unlimited pass for {money(fee)} →</Link></div>
+                    {customer && <div className="upsell">Visiting several homes? <Link to="/#how">Get the unlimited pass for {money(fee)} →</Link></div>}
                   </>
                 )}
               </form>
@@ -265,7 +267,7 @@ async function payAndSchedule(e) {
         </div>
       </main>
 
-      {available && <a href="#schedule" className="mobile-book-bar"><span><b>{money(p.rent)}</b>{isRent && <small>/mo</small>}</span><span className="button button-accent">{!customer ? 'Log in to book' : hasPass ? 'Book via WhatsApp' : `Book visit ${money(singleFee)}`}</span></a>}
+      {available && <a href="#schedule" className="mobile-book-bar"><span><b>{money(p.rent)}</b>{isRent && <small>/mo</small>}</span><span className="button button-accent">{hasPass ? 'Book via WhatsApp' : `Book visit ${money(singleFee)}`}</span></a>}
 
       {done && (
         <div className="modal-back" role="dialog" aria-modal="true" onClick={() => setDone(null)}>
@@ -274,7 +276,7 @@ async function payAndSchedule(e) {
             <div className="check-anim"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" /><path d="M14 27l8 8 16-17" /></svg></div>
             <h2>{done.booking.plan === 'single' ? 'Payment received!' : 'Visit booked!'}</h2>
             <p><b>{p.title}</b><br />{fmtDate(done.booking.preferredDate)} at {done.booking.preferredTime}</p>
-            <p className="modal-note">{done.booking.plan === 'single' ? `Your ${money(singleFee)} single-visit payment is done.` : 'Your slot is reserved with your unlimited pass.'} Send us the details on WhatsApp to finish up. You can track this visit in <Link to="/account">My account</Link>.</p>
+            <p className="modal-note">{done.booking.plan === 'single' ? `Your ${money(singleFee)} single-visit payment is done.` : 'Your slot is reserved with your unlimited pass.'} Send us the details on WhatsApp if you need assistance. {customer && <>You can track this visit in <Link to="/account">My account</Link>.</>}</p>
             {contactButtons(waUrl(done.booking))}
             <button className="button-ghost" onClick={() => setDone(null)}>Close</button>
           </div>

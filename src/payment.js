@@ -1,92 +1,67 @@
-// import { loadRazorpay } from './utils';
-
-// // Opens the Razorpay checkout window for an order created by the backend.
-// export async function openCheckout({ order, customer, description, onSuccess, onDismiss, onFail }) {
-//   const Razorpay = await loadRazorpay();
-//   const rzp = new Razorpay({
-//     key: order.keyId, amount: order.amount, currency: order.currency, order_id: order.orderId,
-//     name: 'The Housing Stories', description,
-//     prefill: { name: customer.name, email: customer.email, contact: customer.phone },
-//     theme: { color: '#0f766e' },
-//     modal: { ondismiss: () => onDismiss?.() },
-//     handler: (response) => onSuccess(response),
-//   });
-//   rzp.on?.('payment.failed', (r) => onFail?.(r?.error?.description || 'Payment failed. Please try again.'));
-//   rzp.open();
-// }
-
-
-
 import { api } from './api';
+import { loadRazorpay } from './utils';
 
-const delay = (ms) =>
-  new Promise((resolve) => setTimeout(resolve, ms));
-
+// Uses Razorpay's hosted Checkout.js. The server creates the order and verifies
+// the signature plus captured payment status before marking any booking as paid.
 export async function openCheckout({
   order,
   checkoutWindow,
   verifyPath,
   as,
+  customer,
+  description = 'Property visit booking',
   onSuccess,
   onDismiss,
   onFail,
 }) {
-  if (!order.checkoutUrl) {
-    throw new Error('FamGateway checkout URL is missing.');
+  if (!order?.keyId || !order?.orderId || !order?.amount) {
+    throw new Error('Razorpay order details are incomplete. Check the server configuration.');
   }
 
-  if (!checkoutWindow || checkoutWindow.closed) {
-    throw new Error(
-      'Please allow pop-ups for this website and try again.'
-    );
-  }
+  try {
+    const Razorpay = await loadRazorpay();
+    if (checkoutWindow && !checkoutWindow.closed) checkoutWindow.close();
 
-  checkoutWindow.location.href = order.checkoutUrl;
-
-  const start = Date.now();
-  const timeout = 5 * 60 * 1000;
-
-  while (Date.now() - start < timeout) {
-    await delay(5000);
-
-    try {
-      const result = await api(verifyPath, {
-        method: 'POST',
-        ...(as ? { as } : {}),
-        body: JSON.stringify({
-          orderId: order.orderId,
-        }),
-      });
-
-      if (result.status === 'paid') {
-        if (!checkoutWindow.closed) {
-          checkoutWindow.close();
+    const options = {
+      key: order.keyId,
+      amount: order.amount,
+      currency: order.currency || 'INR',
+      name: 'The Housing Stories',
+      description,
+      order_id: order.orderId,
+      prefill: {
+        name: customer?.name || order.customer?.name || '',
+        email: customer?.email || order.customer?.email || '',
+        contact: customer?.phone || order.customer?.phone || '',
+      },
+      theme: { color: '#0f766e' },
+      modal: { ondismiss: () => onDismiss?.() },
+      handler: async (response) => {
+        try {
+          const verified = await api(verifyPath, {
+            method: 'POST',
+            ...(as ? { as } : {}),
+            body: JSON.stringify({
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+            }),
+          });
+          if (verified.status === 'paid') await onSuccess?.(verified);
+          else onFail?.('Payment was received but is not yet confirmed. Please contact us before paying again.');
+        } catch (error) {
+          onFail?.(error.message || 'Could not verify the payment. Please contact support with your payment ID.');
         }
+      },
+    };
 
-        await onSuccess?.(result);
-        return;
-      }
-
-      if (result.status === 'expired') {
-        if (!checkoutWindow.closed) {
-          checkoutWindow.close();
-        }
-
-        onDismiss?.();
-        return;
-      }
-    } catch (error) {
-      // Retry transient network or gateway errors.
-      if (error.status && error.status < 500) {
-        onFail?.(error.message);
-        return;
-      }
-    }
+    const checkout = new Razorpay(options);
+    checkout.on('payment.failed', (event) => {
+      onFail?.(event?.error?.description || 'Payment failed. Please try again.');
+    });
+    checkout.open();
+  } catch (error) {
+    if (checkoutWindow && !checkoutWindow.closed) checkoutWindow.close();
+    throw error;
   }
-
-  if (!checkoutWindow.closed) {
-    checkoutWindow.close();
-  }
-
-  onDismiss?.();
 }

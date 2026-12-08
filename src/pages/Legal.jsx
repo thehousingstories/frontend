@@ -85,10 +85,7 @@ export function Terms() {
       </ul>
       <p>
         We may change our fees at any time. The fee shown when you pay is the
-        fee that applies. Payments are initiated and verified through
-        FamGateway. UPI transactions are processed through the payment method
-        configured in the gateway. We store payment references, transaction IDs,
-        UTR, amount, date and payment status.
+        fee that applies. Payments are initiated and verified through Razorpay Checkout. We store the Razorpay order ID, payment ID, amount, date and payment status. We do not store your UPI PIN or banking password.
       </p>
 
       <h2>4. All payments are non-refundable</h2>
@@ -192,14 +189,10 @@ export function Privacy() {
         </li>
         <li>
           <b>Visit and booking details:</b> the property you choose, your
-          preferred date and time, any note you write, and the status of your
-          visit.
+          preferred date and time, any note you write, the name and phone number you provide for a guest booking, and the status of your visit.
         </li>
         <li>
-          <b>Payment details:</b> FamGateway processes payment orders and
-          verifies transactions. We store the order ID, transaction ID, UTR,
-          payer name where supplied, amount, date and payment status. We do not
-          store UPI PINs or banking passwords.
+          <b>Payment details:</b> Razorpay processes payment orders and payment transactions. We store the Razorpay order ID, payment ID, amount, date and payment status. We do not store UPI PINs or banking passwords.
         </li>
         <li>
           <b>Visit charge page:</b> your name and mobile number when you pay on
@@ -250,8 +243,7 @@ export function Privacy() {
       </p>
       <ul>
         <li>
-          <b>FamGateway</b> for payment order creation and transaction
-          verification.
+          <b>Razorpay</b> for payment order creation and transaction verification.
         </li>
         <li>
           <b>Cloud hosting and database providers</b> (such as Amazon Web
